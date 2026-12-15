@@ -1,9 +1,58 @@
-# homebrew-feelpp
-Homebrew for Feel++
+# Feel++ for Homebrew
 
-The following steps allow to install Feel++
+This tap builds the [Feel++](https://feelpp.org/) C++ core from source on Apple Silicon.
+It installs the shared library, headers, CMake package, command-line tools and mesh data.
+Examples, toolboxes, MOR, the test suite and Python bindings are excluded.
+
+## Install
+
+Use native Homebrew on Apple Silicon. The CI runner uses macOS 26.
+If you have the old tap, follow the [migration instructions](#migrate-from-feelppfeelpp) first.
+
+```sh
+brew tap feelpp/tap
+brew trust --formula feelpp/tap/feelpp
+brew install feelpp/tap/feelpp
+brew test feelpp/tap/feelpp
 ```
-brew tap homebrew/homebrew-science
-brew tap feelpp/homebrew-feelpp
-brew install feelpp
+
+On older Homebrew versions that lack `brew trust`, skip that command.
+If serial HDF5 is linked, check its dependents before unlinking it. Feel++ uses
+`hdf5-mpi` and Open MPI 5.
+
+The test runs `feelpp_info`, builds an independent CMake project against
+`Feelpp::feelpp` and integrates 1 over the unit square on one and two MPI ranks.
+Each run must report the requested rank count and an area within `1e-12` of 1.
+
+## Migrate from feelpp/feelpp
+
+The repository moved from `feelpp/homebrew-feelpp` to `feelpp/homebrew-tap`.
+Check for installed packages before removing the old tap. Older receipts can omit
+the tap name.
+
+```sh
+brew list --formula --full-name | grep -E '^feelpp/feelpp/|^(feelpp(-.*)?|petsc-feelpp|napp)$'
 ```
+
+If no legacy packages remain, run `brew untap feelpp/feelpp` and follow the
+[installation instructions](#install). Otherwise, keep the old tap and check
+dependents with `brew uses --installed <formula>` for each listed package.
+For an existing standalone core with no dependents, uninstall
+that formula with `brew uninstall feelpp/feelpp/feelpp` before switching.
+Never force an untap to remove packages still in use.
+
+## Source and verification
+
+[Formula/feelpp.rb](Formula/feelpp.rb) pins the
+[merged Feel++ revision](https://github.com/feelpp/feelpp/commit/1bfa4746e4d1b470641bff9020a72f5ae2cc51ba)
+and ten core dependencies by commit and SHA-256. The dated version identifies
+a preview of the 0.112.0 code. There is no bottle for this preview.
+Once a release includes the standalone core archive, use that archive and its
+checksum in place of the separate resources.
+
+Homebrew downloads the inputs before the offline build. The library uses at
+most two compile jobs and the mesh tools build serially. The
+[workflow](.github/workflows/homebrew.yml) checks the formula from the proposed
+checkout, installs it from source and verifies linkage and the MPI test.
+The other recipes have moved unchanged into `Formula/` to keep them discoverable.
+Only `feelpp/tap/feelpp` is tested here.
