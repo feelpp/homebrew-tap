@@ -160,7 +160,9 @@ class Feelpp < Formula
       }
     CPP
 
+    # SDK curl puts the SDK's C headers ahead of LLVM's libc++ headers.
     system "cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release",
+           "-DCURL_ROOT=#{formula_opt_prefix("curl")}",
            "-DCMAKE_CXX_COMPILER=#{formula_opt_bin("llvm")}/clang++"
     system "cmake", "--build", "build"
     [1, 2].each do |ranks|
