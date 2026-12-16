@@ -5,11 +5,13 @@ on:
     paths:
       - Formula/feelpp.rb
       - .github/workflows/homebrew.yml
+      - .github/scripts/homebrew.sh
   push:
     branches: [master]
     paths:
       - Formula/feelpp.rb
       - .github/workflows/homebrew.yml
+      - .github/scripts/homebrew.sh
   workflow_dispatch:
 
 permissions:
@@ -19,31 +21,26 @@ concurrency:
   group: homebrew-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  HOMEBREW_NO_ANALYTICS: "1"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_MAKE_JOBS: "2"
+  FORMULA: feelpp/tap/feelpp
+
 jobs:
   core:
     name: Feel++ core on Apple Silicon
     runs-on: macos-26
     timeout-minutes: 150
-    env:
-      HOMEBREW_NO_ANALYTICS: "1"
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_MAKE_JOBS: "2"
-      FORMULA: feelpp/tap/feelpp
+    outputs:
+      sha256: ${{ steps.bottle.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Load the proposed formula from this checkout
-        run: |
-          test "$(uname -m)" = arm64
-          brew update
-          tap="$(brew --repository)/Library/Taps/feelpp/homebrew-tap"
-          mkdir -p "$(dirname "$tap")"
-          ln -s "$GITHUB_WORKSPACE" "$tap"
-          if brew help trust >/dev/null 2>&1; then brew trust --formula "$FORMULA"; fi
-          test "$(brew --repository feelpp/tap)/Formula/feelpp.rb" -ef Formula/feelpp.rb
-          brew info --formula "$FORMULA"
+        run: bash .github/scripts/homebrew.sh setup
 
       - name: Check the recipe
         run: |
@@ -51,15 +48,24 @@ jobs:
           brew audit --strict --formula "$FORMULA"
 
       - name: Build and install the core
-        run: |
-          # The hosted image can have serial HDF5 linked at the same paths.
-          if brew list --versions hdf5 >/dev/null; then brew unlink hdf5; fi
-          brew install --build-from-source "$FORMULA"
+        run: bash .github/scripts/homebrew.sh build
 
       - name: Check linkage and run the installed CMake consumer
         run: |
           brew linkage --test "$FORMULA"
           brew test "$FORMULA"
+
+      - name: Bottle the tested core
+        id: bottle
+        run: bash .github/scripts/homebrew.sh bottle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: feelpp-arm64-tahoe
+          path: ${{ runner.temp }}/bottle/*.bottle.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
       - name: Show build diagnostics on failure
         if: failure()
@@ -67,3 +73,34 @@ jobs:
           for log in "$HOME"/Library/Logs/Homebrew/feelpp/*.log; do
             if [[ -f "$log" ]]; then tail -n 60 "$log"; fi
           done
+
+  bottle:
+    name: Install the Feel++ bottle on a fresh Apple Silicon runner
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Load the same formula on a clean runner
+        run: bash .github/scripts/homebrew.sh setup
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: feelpp-arm64-tahoe
+          path: ${{ runner.temp }}/bottle
+
+      - name: Verify the checksum and install the local bottle
+        env:
+          EXPECTED_SHA256: ${{ needs.core.outputs.sha256 }}
+        run: bash .github/scripts/homebrew.sh pour
+
+      - name: Check linkage and run the installed CMake consumer
+        shell: bash
+        run: |
+          brew linkage --test "$FORMULA"
+          # A local bottle install omits the consumer's test dependencies.
+          brew info --json=v2 "$FORMULA" | jq -er '.formulae[0].test_dependencies[]' | xargs brew install
+          brew test "$FORMULA"

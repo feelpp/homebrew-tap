@@ -118,7 +118,9 @@ class Feelpp < Formula
   end
 
   test do
-    assert_match %Q(prefix: "#{prefix}"), shell_output("#{bin}/feelpp_info")
+    # Homebrew pads a shorter prefix with slashes when relocating a bottle.
+    reported_prefix = shell_output("#{bin}/feelpp_info")[/^\s*prefix: "([^"]+)"\s*$/, 1]
+    assert_equal prefix.to_s, reported_prefix&.squeeze("/")
 
     (testpath/"CMakeLists.txt").write <<~CMAKE
       cmake_minimum_required(VERSION 3.21)

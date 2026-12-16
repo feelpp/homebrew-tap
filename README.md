@@ -46,13 +46,29 @@ Never force an untap to remove packages still in use.
 [Formula/feelpp.rb](Formula/feelpp.rb) pins the
 [merged Feel++ revision](https://github.com/feelpp/feelpp/commit/1bfa4746e4d1b470641bff9020a72f5ae2cc51ba)
 and ten core dependencies by commit and SHA-256. The dated version identifies
-a preview of the 0.112.0 code. There is no bottle for this preview.
+a preview of the 0.112.0 code. Users still build this preview from source.
 Once a release includes the standalone core archive, use that archive and its
 checksum in place of the separate resources.
 
 Homebrew downloads the inputs before the offline build. The library uses at
-most two compile jobs and the mesh tools build serially. The
-[workflow](.github/workflows/homebrew.yml) checks the formula from the proposed
-checkout, installs it from source and verifies linkage and the MPI test.
+most two compile jobs and the mesh tools build serially.
 The other recipes have moved unchanged into `Formula/` to keep them discoverable.
 Only `feelpp/tap/feelpp` is tested here.
+
+## Bottle verification
+
+The [workflow](.github/workflows/homebrew.yml) runs two macOS 26 jobs on Apple Silicon.
+The first builds the core with `brew install --build-bottle`, checks linkage and runs
+`brew test`. It packages the tested installation and keeps the bottle as a workflow
+artifact for one day. The workflow never publishes a release or updates the formula.
+
+The second job checks that Feel++ is absent from the Cellar, verifies the SHA-256
+from the build job and installs the downloaded bottle. It checks the tap and
+`poured_from_bottle` in the Homebrew receipt to catch a fallback to a source build.
+It checks linkage before installing the test dependencies and repeats the CMake
+and MPI tests against the installed package.
+
+Each job reports the elapsed time and maximum resident set size from macOS
+`/usr/bin/time -l` for `brew install`, including dependency installation. The memory
+figure is a per-process maximum. Concurrent compilers can use more memory in total.
+The build summary also records the bottle size and SHA-256.
