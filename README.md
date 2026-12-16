@@ -20,9 +20,12 @@ On older Homebrew versions that lack `brew trust`, skip that command.
 If serial HDF5 is linked, check its dependents before unlinking it. Feel++ uses
 `hdf5-mpi` and Open MPI 5.
 
-The test runs `feelpp_info`, builds an independent CMake project against
-`Feelpp::feelpp` and integrates 1 over the unit square on one and two MPI ranks.
-Each run must report the requested rank count and an area within `1e-12` of 1.
+The test runs `feelpp_info` and builds an independent CMake project against
+`Feelpp::feelpp`. On one and two MPI ranks it integrates 1 and `x + 2y` over the
+unit square. Each run uses a fresh home directory and checks that GiNaC created
+a compiled module without a compiler path override. The expected integrals are 1 and 1.5
+because each coordinate integrates to 0.5. Both must agree within an absolute
+tolerance of `1e-12` for roundoff, and each run must report the requested rank count.
 
 ## Migrate from feelpp/feelpp
 
@@ -44,7 +47,7 @@ Never force an untap to remove packages still in use.
 ## Source and verification
 
 [Formula/feelpp.rb](Formula/feelpp.rb) pins the
-[merged Feel++ revision](https://github.com/feelpp/feelpp/commit/1bfa4746e4d1b470641bff9020a72f5ae2cc51ba)
+[merged Feel++ revision](https://github.com/feelpp/feelpp/commit/9133d6399489f879d97c7ec5df817493120c2fd0)
 and ten core dependencies by commit and SHA-256. The dated version identifies
 a preview of the 0.112.0 code. Users still build this preview from source.
 Once a release includes the standalone core archive, use that archive and its

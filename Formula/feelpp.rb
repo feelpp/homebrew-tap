@@ -1,9 +1,9 @@
 class Feelpp < Formula
   desc "Finite element library for solving partial differential equations"
   homepage "https://feelpp.org/"
-  url "https://github.com/feelpp/feelpp/archive/1bfa4746e4d1b470641bff9020a72f5ae2cc51ba.tar.gz"
-  version "0.112.0.20261215"
-  sha256 "9874456df9d9204478371e89f4486e76b4a4f2c3b11555c60a083c7e5d4d0955"
+  url "https://github.com/feelpp/feelpp/archive/9133d6399489f879d97c7ec5df817493120c2fd0.tar.gz"
+  version "0.112.0.20261216"
+  sha256 "0aefc4cb8a2bfb382c2397bed69166bee23ad95f7a6f27d57538ce85865b4e92"
   license "LGPL-3.0-or-later"
 
   depends_on "cmake" => [:build, :test]
@@ -121,6 +121,9 @@ class Feelpp < Formula
     # Homebrew pads a shorter prefix with slashes when relocating a bottle.
     reported_prefix = shell_output("#{bin}/feelpp_info")[/^\s*prefix: "([^"]+)"\s*$/, 1]
     assert_equal prefix.to_s, reported_prefix&.squeeze("/")
+    assert_path_exists bin/"feelpp_excompiler"
+    assert_path_exists include/"feelpp/excompiler/ginac-extern-math.h"
+    ENV.delete("FEELPP_EXPRESSION_COMPILER_PATH")
 
     (testpath/"CMakeLists.txt").write <<~CMAKE
       cmake_minimum_required(VERSION 3.21)
@@ -140,7 +143,7 @@ class Feelpp < Formula
       #include <feel/feel.hpp>
       #include <feel/feelfilters/unitsquare.hpp>
 
-      //! @test Integrate one over the installed core's unit square on one and two ranks.
+      //! @test Check the unit-square area and a runtime-compiled expression with the installed core.
       int main( int argc, char** argv )
       {
           using namespace Feel;
@@ -148,16 +151,20 @@ class Feelpp < Formula
           auto const mesh = unitSquare( 0.25 );
           auto const area = integrate( _range = elements( mesh ), _expr = cst( 1. ) )
                                 .evaluate( true )( 0, 0 );
+          auto const moment = integrate( _range = elements( mesh ), _expr = expr( "x+2*y:x:y" ) )
+                                  .evaluate( true )( 0, 0 );
 
-          // Constant quadrature is exact on affine triangles, allowing for roundoff.
+          // Both coordinates integrate to 1/2. Affine quadrature is exact up to roundoff.
           constexpr double tolerance = 1e-12;
-          auto const error = std::abs( area - 1. );
-          bool const passed = std::isfinite( area ) && error <= tolerance;
+          bool const passed = std::isfinite( area ) && std::abs( area - 1. ) <= tolerance
+                              && std::isfinite( moment ) && std::abs( moment - 1.5 ) <= tolerance;
           if ( Environment::isMasterRank() )
+          {
               std::cout << std::setprecision( 17 ) << "area=" << area
-                        << " expected=1 error=" << error << " tolerance=" << tolerance
+                        << " moment=" << moment
                         << " ranks=" << Environment::numberOfProcessors()
                         << ( passed ? " PASS" : " FAIL" ) << std::endl;
+          }
           return passed ? 0 : 1;
       }
     CPP
@@ -168,11 +175,15 @@ class Feelpp < Formula
            "-DCMAKE_CXX_COMPILER=#{formula_opt_bin("llvm")}/clang++"
     system "cmake", "--build", "build"
     [1, 2].each do |ranks|
-      ENV["FEELPP_WORKDIR"] = testpath/"run-#{ranks}"
+      # Feel++ stores compiled expressions under HOME, independently of the MPI size.
+      run_dir = testpath/"run-#{ranks}"
+      run_dir.mkpath
+      ENV["HOME"] = run_dir
       output = shell_output("#{formula_opt_bin("open-mpi")}/mpirun -np #{ranks} ./build/area")
-      measurements = output.lines.grep(/^area=/)
+      refute_empty (run_dir/"feelppdb").glob("**/exprs/*.so")
+      measurements = output.lines.grep(/^\s*(?:area|moment)=/)
       assert_equal 1, measurements.size
-      assert_match(/ ranks=#{ranks} PASS$/, measurements.first)
+      assert_match(/^area=\S+ moment=\S+ ranks=#{ranks} PASS$/, measurements.first)
       puts measurements.first
     end
   end
