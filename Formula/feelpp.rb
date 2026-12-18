@@ -1,9 +1,8 @@
 class Feelpp < Formula
   desc "Finite element library for solving partial differential equations"
   homepage "https://feelpp.org/"
-  url "https://github.com/feelpp/feelpp/archive/9133d6399489f879d97c7ec5df817493120c2fd0.tar.gz"
-  version "0.112.0.20261216"
-  sha256 "0aefc4cb8a2bfb382c2397bed69166bee23ad95f7a6f27d57538ce85865b4e92"
+  url "https://github.com/feelpp/feelpp/releases/download/v0.112.1/feelpp-0.112.1.tar.gz"
+  sha256 "d80db3cb412f546ccb14c4587e047173c6592ff1fba1a4495e8cb438dbf1776d"
   license "LGPL-3.0-or-later"
 
   depends_on "cmake" => [:build, :test]
@@ -28,66 +27,27 @@ class Feelpp < Formula
   depends_on "open-mpi"
   depends_on "petsc"
 
-  # These revisions match the core submodules in the pinned source tree.
-  resource "bvh" do
-    url "https://github.com/feelpp/bvh/archive/327b67b1d8d798e4dab1686b0dd022a1e0cbcefe.tar.gz"
-    sha256 "59b3bd92ef6a9321addb15d4eb5c89dc878733f597170db6027763acf22ecca3"
-  end
-
-  resource "cpr" do
-    url "https://github.com/feelpp/cpr/archive/da40186618909b1a7363d4e4495aa899c6e0eb75.tar.gz"
-    sha256 "6a704a73a961a5a9616b3e12edef178d41649d77df26fca7d3d3dfa3dd28b0c4"
-  end
-
-  resource "hana" do
-    url "https://github.com/feelpp/hana/archive/26c11a1285db1a96bdb5f89989e1566f69b9dadd.tar.gz"
-    sha256 "16b25b69488040109f69e68c6f296a545adca6412383cf6a3788383ea21cdcf0"
-  end
-
-  resource "indicators" do
-    url "https://github.com/feelpp/indicators/archive/6c92efc8b7b23c47be35d4fbb9d022a25c606204.tar.gz"
-    sha256 "49301062794af61eb78c9f8930341e3a2f5901fa43b7ec80f6f05a3460e321ee"
-  end
-
-  resource "kwsys" do
-    url "https://github.com/feelpp/kwsys/archive/b096e037b05fe8bece43953576ffa319b6579ab4.tar.gz"
-    sha256 "5d3a5a312f852af7b136a14cf948b511ac8d1d8f93579063cb7e371a7c921c18"
-  end
-
-  resource "nanoflann" do
-    url "https://github.com/feelpp/nanoflann/archive/418ba1893adfbd1fdef3df81446a1bb58fe5321a.tar.gz"
-    sha256 "7743ecd15a941f9cc50569e18b82a2d3eb234555683bd8547f4a30d7e3efcf4e"
-  end
-
-  resource "napp" do
-    url "https://github.com/vincentchabannes/napp/archive/8184b0896f758126b1cb8a76a2798e3575de42ff.tar.gz"
-    sha256 "01ae1fec1f12882279adca6dc0b0521a2390c6d6de86355a26b3d81a45fac860"
-  end
-
-  resource "range-v3" do
-    url "https://github.com/feelpp/range-v3/archive/4161dea637b04f1dc14b89ddece86d7a69752d52.tar.gz"
-    sha256 "a1308f5e21ff534daf5d615808a782d077cf7cc3e10426d00fc50b673b8500f8"
-  end
-
-  resource "spdlog" do
-    url "https://github.com/feelpp/spdlog/archive/486b55554f11c9cccc913e11a87085b2a91f706f.tar.gz"
-    sha256 "d2fef585c9879dd239dc498e2e8a1e22982b3ed67b2d14e78622b7ef25bdfdfa"
-  end
-
-  resource "tabulate" do
-    url "https://github.com/feelpp/tabulate/archive/0a7f224b68d07ea70913f807f9641b65fefe8008.tar.gz"
-    sha256 "aafe58cc5ee7f70b3b916efb8de190cea71c255e8d3089a8425ef92dca72c265"
-  end
-
   deny_network_access! :build
 
   def install
-    resources.each do |resource|
-      path = resource.name
-      path = "boost/hana" if path == "hana"
-      resource.stage buildpath/"feelpp/contrib"/path
-    end
-    cp "packaging/homebrew/napp.LICENSE", "feelpp/contrib/napp/LICENSE"
+    # Match the memory limits in the Feel++ core build on hosted Macs.
+    (buildpath/"parallelism.cmake").write <<~CMAKE
+      set_property(GLOBAL APPEND PROPERTY JOB_POOLS feelpp_heavy=1)
+      if(CMAKE_VERSION VERSION_LESS 4.2)
+        # Older CMake versions support target pools only.
+        set(CMAKE_JOB_POOL_COMPILE feelpp_heavy)
+      else()
+        function(limit_feelpp_compiles)
+          get_target_property(directory feelpp SOURCE_DIR)
+          get_target_property(sources feelpp SOURCES)
+          list(FILTER sources INCLUDE REGEX "(^|/)(feeldiscr/|feelfilters/unit|feells/)")
+          # Deferred calls resolve relative paths from the top-level directory.
+          list(TRANSFORM sources PREPEND "${directory}/" REGEX "^[^/]")
+          set_property(SOURCE ${sources} TARGET_DIRECTORY feelpp PROPERTY JOB_POOL_COMPILE feelpp_heavy)
+        endfunction()
+        cmake_language(DEFER CALL limit_feelpp_compiles)
+      endif()
+    CMAKE
 
     ENV["GMSH_DIR"] = formula_opt_prefix("gmsh")
     ENV["METIS_DIR"] = formula_opt_prefix("metis")
@@ -103,26 +63,38 @@ class Feelpp < Formula
       -DCMAKE_Fortran_COMPILER=#{formula_opt_bin("gcc")}/gfortran
       -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
       -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF
-      -DCMAKE_PROJECT_Feel++_INCLUDE=#{buildpath}/packaging/homebrew/ci/parallelism.cmake
+      -DCMAKE_PROJECT_Feel++_INCLUDE=#{buildpath}/parallelism.cmake
       -DGINAC_PYTHON_EXECUTABLE=#{formula_opt_bin("python@3.11")}/python3.11
       -DHDF5_NO_FIND_PACKAGE_CONFIG_FILE=ON
     ]
     args << "-DCMAKE_CXX_FLAGS=-isystem #{formula_opt_include("eigen")}/eigen3/unsupported"
-    system "cmake", "-S", ".", "-B", "build", "-G", "Ninja", "-C", "packaging/homebrew/core.cmake",
+    system "cmake", "-S", ".", "-B", "build", "-G", "Ninja", "-C", "feelpp-core.cmake",
            *std_cmake_args, *args
 
     # A single mesh tool can use more than 5 GiB on Apple Silicon.
     system "cmake", "--build", "build", "--target", "feelpp", "--parallel", [ENV.make_jobs, 2].min.to_s
     system "cmake", "--build", "build", "--parallel", "1"
     system "cmake", "--install", "build"
+
+    # Keep bundled headers under include/feelpp without shadowing standalone packages.
+    rm lib/"pkgconfig/nanoflann.pc"
+    rm lib/"pkgconfig/indicators.pc"
   end
 
   test do
+    info = shell_output("#{bin}/feelpp_info")
+    reported_versions = info.lines.grep(/^version string:/) { |line| line.delete_prefix("version string:").strip }
+    assert_equal [version.to_s], reported_versions
+
     # Homebrew pads a shorter prefix with slashes when relocating a bottle.
-    reported_prefix = shell_output("#{bin}/feelpp_info")[/^\s*prefix: "([^"]+)"\s*$/, 1]
+    reported_prefix = info[/^\s*prefix: "([^"]+)"\s*$/, 1]
     assert_equal prefix.to_s, reported_prefix&.squeeze("/")
     assert_path_exists bin/"feelpp_excompiler"
     assert_path_exists include/"feelpp/excompiler/ginac-extern-math.h"
+    assert_path_exists include/"feelpp/nanoflann.hpp"
+    assert_path_exists include/"feelpp/indicators"
+    refute_path_exists lib/"pkgconfig/nanoflann.pc"
+    refute_path_exists lib/"pkgconfig/indicators.pc"
     ENV.delete("FEELPP_EXPRESSION_COMPILER_PATH")
 
     (testpath/"CMakeLists.txt").write <<~CMAKE
