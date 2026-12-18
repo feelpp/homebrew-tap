@@ -5,6 +5,11 @@ class Feelpp < Formula
   sha256 "d80db3cb412f546ccb14c4587e047173c6592ff1fba1a4495e8cb438dbf1776d"
   license "LGPL-3.0-or-later"
 
+  bottle do
+    root_url "https://github.com/feelpp/homebrew-tap/releases/download/v0.112.1"
+    sha256 arm64_tahoe: "e41f625dffcdf670bc85bc3034bf7b3e26fac61bfc9f4e427b7074cc39a64208"
+  end
+
   depends_on "cmake" => [:build, :test]
   depends_on "gcc" => :build
   depends_on "llvm" => [:build, :test]
