@@ -1,24 +1,39 @@
 # Feel++ for Homebrew
 
-This tap builds the [Feel++](https://feelpp.org/) C++ core from source on Apple Silicon.
-It installs the shared library, headers, CMake package, command-line tools and mesh data.
+This tap installs the [Feel++](https://feelpp.org/) C++ core on Apple Silicon.
+The package includes the shared library, headers, CMake package, command-line tools and mesh data.
 Examples, toolboxes, MOR, the test suite and Python bindings are excluded.
 
 ## Install
 
-Use native Homebrew on Apple Silicon. The CI runner uses macOS 26.
+On macOS 26 Tahoe, Homebrew in the standard `/opt/homebrew` prefix selects the
+[prebuilt 0.112.1 bottle](https://github.com/feelpp/homebrew-tap/releases/tag/v0.112.1)
+by default. The install log shows `Pouring feelpp` when it installs the binary.
 If you have the old tap, follow the [migration instructions](#migrate-from-feelppfeelpp) first.
 
 ```sh
 brew tap feelpp/tap
 brew trust --formula feelpp/tap/feelpp
 brew install feelpp/tap/feelpp
-brew test feelpp/tap/feelpp
+brew linkage --test feelpp/tap/feelpp
 ```
 
 On older Homebrew versions that lack `brew trust`, skip that command.
 If serial HDF5 is linked, check its dependents before unlinking it. Feel++ uses
 `hdf5-mpi` and Open MPI 5.
+
+To compile locally, use `brew install --build-from-source feelpp/tap/feelpp`
+in place of the install command above.
+
+## Test the installation
+
+The bottle omits build tools. Install the test dependencies before running
+the CMake and MPI checks.
+
+```sh
+brew install cmake llvm pkgconf
+brew test feelpp/tap/feelpp
+```
 
 The test runs `feelpp_info` and builds an independent CMake project against
 `Feelpp::feelpp`. On one and two MPI ranks it integrates 1 and `x + 2y` over the
@@ -58,9 +73,11 @@ The library uses at most two compile jobs and the mesh tools build serially.
 The other recipes have moved unchanged into `Formula/` to keep them discoverable.
 Only `feelpp/tap/feelpp` is tested here.
 
-For a stable update, set `FEELPP_HOMEBREW_TAP` to this checkout before running
-`fpp-version bump` in the Feel++ repository. Review the URL and SHA-256 together.
+For a stable update, remove the previous version's `bottle` block in your working
+copy and set `FEELPP_HOMEBREW_TAP` to this checkout before running `fpp-version bump`
+in the Feel++ repository. Review the source URL and SHA-256 together.
 Wait for both upstream release assets to be downloadable before opening the tap PR.
+Add the new bottle URL and checksum only after the tested binary is published.
 See the [core source guide](https://github.com/feelpp/feelpp/blob/develop/packaging/homebrew/core.md).
 
 ## Bottle verification
