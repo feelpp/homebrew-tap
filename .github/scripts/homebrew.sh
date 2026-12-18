@@ -51,7 +51,7 @@ case "$1" in
   bottle)
     mkdir "$RUNNER_TEMP/bottle"
     cd "$RUNNER_TEMP/bottle"
-    # This preview has no published bottle or rebuild number.
+    # This job produces a temporary test artifact for the current source release.
     brew bottle --no-rebuild "$FORMULA"
     bottle="$(bottle_path)"
     digest="$(shasum -a 256 "$bottle" | awk '{print $1}')"

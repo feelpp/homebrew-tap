@@ -46,17 +46,22 @@ Never force an untap to remove packages still in use.
 
 ## Source and verification
 
-[Formula/feelpp.rb](Formula/feelpp.rb) pins the
-[merged Feel++ revision](https://github.com/feelpp/feelpp/commit/9133d6399489f879d97c7ec5df817493120c2fd0)
-and ten core dependencies by commit and SHA-256. The dated version identifies
-a preview of the 0.112.0 code. Users still build this preview from source.
-Once a release includes the standalone core archive, use that archive and its
-checksum in place of the separate resources.
-
-Homebrew downloads the inputs before the offline build. The library uses at
-most two compile jobs and the mesh tools build serially.
+[Formula/feelpp.rb](Formula/feelpp.rb) uses the standalone core archive from
+[Feel++ releases](https://github.com/feelpp/feelpp/releases). It contains
+the ten pinned source dependencies, their revisions in `SOURCE_REVISIONS`,
+the license notices and the `feelpp-core.cmake` profile.
+Homebrew verifies the archive SHA-256 before building offline.
+The bundled nanoflann and indicators headers remain under `include/feelpp`.
+The formula omits their global pkg-config files so standalone installations
+can coexist with Feel++.
+The library uses at most two compile jobs and the mesh tools build serially.
 The other recipes have moved unchanged into `Formula/` to keep them discoverable.
 Only `feelpp/tap/feelpp` is tested here.
+
+For a stable update, set `FEELPP_HOMEBREW_TAP` to this checkout before running
+`fpp-version bump` in the Feel++ repository. Review the URL and SHA-256 together.
+Wait for both upstream release assets to be downloadable before opening the tap PR.
+See the [core source guide](https://github.com/feelpp/feelpp/blob/develop/packaging/homebrew/core.md).
 
 ## Bottle verification
 
